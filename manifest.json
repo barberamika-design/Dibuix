@@ -4,7 +4,7 @@
   "description": "Recull d'apunts del natural, dibuixos, tècniques i observacions de camp.",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "background_color": "#FDF9EF",
   "theme_color": "#FDF9EF",
   "orientation": "portrait-primary",

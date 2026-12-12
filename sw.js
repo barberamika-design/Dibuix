@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quadern-camp-v2';
+const CACHE_NAME = 'quadern-camp-v4';
 const ASSETS = [
   './',
   './index.html',

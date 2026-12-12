@@ -87,7 +87,7 @@
     const { useEffect, useState, useRef, useMemo } = React;
 
     const TECNIQUES = ["Llapis", "Tinta", "Aquarel·la", "Carbonet", "Gouache", "Mixta"];
-    const LLOCS_EXEMPLE = ["Terrassa - Vapor", "Sant Llorenç", "La Mola", "Parc de Vallparadís", "Can Jofresa"];
+    const LLOCS_EXEMPLE = [];
 
     const EXEMPLES = [
       {
@@ -311,6 +311,106 @@
               </>
             )}
           </div>
+        </div>
+      );
+    }
+    function SelectorEditorial({ value, onChange, opcions, placeholder = "Selecciona...", permetAfegir = true, bgClass = "bg-[var(--paper)]", heightClass = "h-11", fullWidth = true }) {
+      const [obert, setObert] = useState(false);
+      const [afegint, setAfegint] = useState(false);
+      const [nouValor, setNouValor] = useState("");
+      const contenidorRef = useRef(null);
+
+      useEffect(() => {
+        const tancar = (e) => {
+          if (contenidorRef.current && !contenidorRef.current.contains(e.target)) {
+            setObert(false);
+            setAfegint(false);
+          }
+        };
+        document.addEventListener("mousedown", tancar);
+        return () => document.removeEventListener("mousedown", tancar);
+      }, []);
+
+      const confirmarNou = (e) => {
+        if (e) e.preventDefault();
+        const net = nouValor.trim();
+        if (net) {
+          onChange(net);
+        }
+        setNouValor("");
+        setAfegint(false);
+        setObert(false);
+      };
+      const opcioActual = opcions.find((op) => (typeof op === "object" ? op.value : op) === value);
+      const textMostrat = opcioActual ? (typeof opcioActual === "object" ? opcioActual.label : opcioActual) : value;
+
+      return (
+        <div ref={contenidorRef} className={`relative ${fullWidth ? "w-full" : "inline-block"}`}>
+          <button
+            type="button"
+            onClick={() => { setObert(!obert); setAfegint(false); }}
+            className={`${fullWidth ? "w-full" : ""} ${heightClass} px-3.5 rounded-[10px] border border-[var(--line)] ${bgClass} text-[14px] flex items-center justify-between gap-2 text-left hover:border-[var(--line-strong)] focus:outline-none focus:border-[var(--ink)] transition`}
+          >
+            <span className={`truncate ${value ? "text-[var(--ink)]" : "text-[var(--ink-soft)]"}`}>
+              {textMostrat || placeholder}
+            </span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className={`shrink-0 text-[var(--ink-soft)] transition-transform ${obert ? "rotate-180" : ""}`}>
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </button>
+
+          {obert && (
+                        <div className="absolute left-0 right-0 mt-1.5 z-[100] min-w-[200px] max-h-[55vh] overflow-y-auto overscroll-contain rounded-[12px] border border-[var(--line-strong)] bg-[var(--surface)] shadow-[0_12px_32px_rgba(20,20,19,0.16)] py-1.5">
+              {opcions.map((op) => {
+                const label = typeof op === "object" ? op.label : op;
+                const val = typeof op === "object" ? op.value : op;
+                const actiu = value === val;
+                return (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => { onChange(val); setObert(false); }}
+                    className={`w-full px-3.5 py-2 text-left text-[13px] flex items-center justify-between hover:bg-[var(--paper-2)] transition ${actiu ? "font-medium text-[var(--terracota)] bg-[var(--terracota-soft)]/30" : "text-[var(--ink)]"}`}
+                  >
+                    <span className="truncate">{label}</span>
+                    {actiu && <span className="w-1.5 h-1.5 rounded-full bg-[var(--terracota)] shrink-0" />}
+                  </button>
+                );
+              })}
+
+              {permetAfegir && (
+                <div className="border-t border-[var(--line)] mt-1 pt-1 px-2">
+                  {!afegint ? (
+                    <button
+                      type="button"
+                      onClick={() => setAfegint(true)}
+                      className="w-full px-2 py-2 text-left text-[12px] font-mono tracking-wide text-[var(--terracota)] hover:bg-[var(--paper-2)] rounded-[8px] flex items-center gap-1.5 transition"
+                    >
+                      <span>+</span> Afegir nova...
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-1.5 py-1">
+                      <input
+                        autoFocus
+                        value={nouValor}
+                        onChange={(e) => setNouValor(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter") confirmarNou(e); }}
+                        placeholder="Escriu el nom..."
+                        className="w-full h-8 px-2.5 rounded-[8px] border border-[var(--line-strong)] bg-[var(--paper)] text-[13px] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={confirmarNou}
+                        className="h-8 px-2.5 rounded-[8px] bg-[var(--ink)] text-white text-[11px] font-mono shrink-0"
+                      >
+                        OK
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       );
     }
@@ -600,16 +700,32 @@
                     ))}
                   </div>
 
-                  <select value={filtreTecnica} onChange={(e) => setFiltreTecnica(e.target.value)} className="h-9 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 text-[12px] font-medium focus:outline-none">
-                    <option value="totes">Tècnica: totes</option>
-                    {tecniquesDisponibles.map((t) => <option key={t} value={t}>{t}</option>)}
-                  </select>
+                                    <SelectorEditorial
+                    value={filtreTecnica}
+                    onChange={setFiltreTecnica}
+                    opcions={[
+                      { value: "totes", label: "Tècniques" },
+                      ...tecniquesDisponibles.map((t) => ({ value: t, label: t }))
+                    ]}
+                    permetAfegir={false}
+                    bgClass="bg-[var(--surface)] !rounded-full !text-[12px] !font-medium"
+                    heightClass="h-9"
+                    fullWidth={false}
+                  />
 
-                  <select value={filtreLloc} onChange={(e) => setFiltreLloc(e.target.value)} className="h-9 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 text-[12px] font-medium focus:outline-none max-w-[200px]">
-                    <option value="tots">Lloc: tots</option>
-                    {llocsDisponibles.map((l) => <option key={l} value={l}>{l}</option>)}
-                    {LLOCS_EXEMPLE.filter((l) => !llocsDisponibles.includes(l)).map((l) => <option key={l} value={l}>{l}</option>)}
-                  </select>
+                  <SelectorEditorial
+                    value={filtreLloc}
+                    onChange={setFiltreLloc}
+                    opcions={[
+                      { value: "tots", label: "Llocs" },
+                                           ...llocsDisponibles.map((l) => ({ value: l, label: l }))
+                    ]}
+                    permetAfegir={false}
+                    bgClass="bg-[var(--surface)] !rounded-full !text-[12px] !font-medium"
+                    heightClass="h-9"
+                    fullWidth={false}
+                  />
+
                 </div>
               </div>
             </div>
@@ -744,38 +860,57 @@
                         />
                       </div>
 
-                      <div className="sm:col-span-6">
+                                            <div className="sm:col-span-6">
                         <label className="font-mono text-[10px] tracking-[0.2em] uppercase text-[var(--ink-soft)]">Lloc</label>
-                        <input
-                          value={form.lloc}
-                          onChange={(e) => setForm({ ...form, lloc: e.target.value })}
-                          list="llocs-list"
-                          placeholder="Ex: Terrassa - Vapor Gran"
-                          className="mt-2 w-full h-11 px-4 rounded-[10px] border border-[var(--line)] bg-[var(--paper)] text-[14px] focus:outline-none focus:border-[var(--ink)]"
-                        />
-                        <datalist id="llocs-list">
-                          {LLOCS_EXEMPLE.map((l) => <option key={l} value={l} />)}
-                          {llocsDisponibles.map((l) => <option key={l} value={l} />)}
-                        </datalist>
+                        <div className="mt-2">
+                          <SelectorEditorial
+                            value={form.lloc}
+                            onChange={(val) => setForm({ ...form, lloc: val })}
+                            opcions={Array.from(new Set([...llocsDisponibles, ...(form.lloc ? [form.lloc] : [])]))}
+                            placeholder="Selecciona o afegeix lloc..."
+                            permetAfegir={true}
+                          />
+                        </div>
                       </div>
 
                       <div className="sm:col-span-3">
                         <label className="font-mono text-[10px] tracking-[0.2em] uppercase text-[var(--ink-soft)]">Tècnica</label>
-                        <select value={form.tecnica} onChange={(e) => setForm({ ...form, tecnica: e.target.value })} className="mt-2 w-full h-11 px-3 rounded-[10px] border border-[var(--line)] bg-[var(--paper)] text-[14px] focus:outline-none">
-                          {TECNIQUES.map((t) => <option key={t} value={t}>{t}</option>)}
-                        </select>
+                        <div className="mt-2">
+                          <SelectorEditorial
+                            value={form.tecnica}
+                            onChange={(val) => setForm({ ...form, tecnica: val })}
+                            opcions={Array.from(new Set([...TECNIQUES, ...tecniquesDisponibles, ...(form.tecnica ? [form.tecnica] : [])]))}
+                            placeholder="Tècnica..."
+                            permetAfegir={true}
+                          />
+                        </div>
                       </div>
 
-                      <div className="sm:col-span-3">
+
+                                            <div className="sm:col-span-3">
                         <label className="font-mono text-[10px] tracking-[0.2em] uppercase text-[var(--ink-soft)]">Tipus visual</label>
-                        <select value={form.tipusVisual} onChange={(e) => setForm({ ...form, tipusVisual: e.target.value })} className="mt-2 w-full h-11 px-3 rounded-[10px] border border-[var(--line)] bg-[var(--paper)] text-[14px] focus:outline-none">
-                          <option value="arquitectura">Arquitectura</option>
-                          <option value="botanic">Botànic</option>
-                          <option value="paisatge">Paisatge</option>
-                          <option value="objecte">Objecte</option>
-                          <option value="aigua">Aigua</option>
-                          <option value="detall">Detall</option>
-                        </select>
+                        <div className="mt-2">
+                          <SelectorEditorial
+                            value={form.tipusVisual}
+                            onChange={(val) => setForm({ ...form, tipusVisual: val })}
+                            opcions={[
+                              { value: "arquitectura", label: "Arquitectura" },
+                              { value: "botanic", label: "Botànic" },
+                              { value: "paisatge", label: "Paisatge" },
+                              { value: "objecte", label: "Objecte" },
+                              { value: "aigua", label: "Aigua" },
+                              { value: "detall", label: "Detall" },
+                              ...Array.from(new Set(
+                                totsDibuixos
+                                  .map((d) => (d.value ? d.value.tipusVisual : d.tipusVisual))
+                                  .concat(form.tipusVisual ? [form.tipusVisual] : [])
+                                  .filter((t) => t && !["arquitectura", "botanic", "paisatge", "objecte", "aigua", "detall"].includes(t))
+                              )).map((t) => ({ value: t, label: t }))
+                            ]}
+                            placeholder="Tipus..."
+                            permetAfegir={true}
+                          />
+                        </div>
                       </div>
 
                       <div className="sm:col-span-12">
