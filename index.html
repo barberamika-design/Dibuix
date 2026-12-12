@@ -1,0 +1,972 @@
+<!doctype html>
+<html lang="ca">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Quadern de Camp — Terrassa</title>
+
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#FDF9EF" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Quadern" />
+  <link rel="apple-touch-icon" href="./icon.png" />
+  <link rel="icon" type="image/svg+xml" href="./icon.png" />
+
+              <script>
+    (function() {
+      const h = "https://";
+      const fg = h + "fonts." + "googleapis.com";
+      const fs = h + "fonts." + "gstatic.com";
+      const css = fg + "/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@300;400;500&family=Geist+Mono:wght@300;400&display=swap";
+      [
+        { rel: "preconnect", href: fg },
+        { rel: "preconnect", href: fs, crossOrigin: "anonymous" },
+        { rel: "stylesheet", href: css }
+      ].forEach(c => {
+        const l = document.createElement("link");
+        Object.assign(l, c);
+        document.head.appendChild(l);
+      });
+    })();
+  </script>
+
+
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <script>
+    (function() {
+      const p = "https:/";
+      [
+        [p, "unpkg.com", "react@18", "umd", "react.production.min.js"].join("/"),
+        [p, "unpkg.com", "react-dom@18", "umd", "react-dom.production.min.js"].join("/"),
+        [p, "unpkg.com", "@babel", "standalone", "babel.min.js"].join("/")
+      ].forEach(src => {
+        document.write('<scr' + 'ipt crossorigin src="' + src + '"></scr' + 'ipt>');
+      });
+    })();
+  </script>
+
+  
+  <style>
+    :root {
+      --paper: #FDF9EF;
+      --paper-2: #F5F0DF;
+      --paper-3: #EDE6CC;
+      --ink: #141413;
+      --ink-soft: #6B6658;
+      --line: #E8DFC2;
+      --line-strong: #D6CCAC;
+      --terracota: #C1562E;
+      --terracota-soft: #F3D8CF;
+      --surface: #FFFFFF;
+      --shadow: 0 8px 32px rgba(20, 20, 19, 0.06), 0 1px 2px rgba(20, 20, 19, 0.04);
+      --safe-area-inset-top: env(safe-area-inset-top, 0px);
+    }
+
+    * { font-variant-ligatures: common-ligatures; box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: "Geist", system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .masonry { column-count: 1; column-gap: 1.25rem; }
+    @media (min-width: 640px) { .masonry { column-count: 2; } }
+    @media (min-width: 1024px) { .masonry { column-count: 3; } }
+
+    .masonry-item { break-inside: avoid; margin-bottom: 1.25rem; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useEffect, useState, useRef, useMemo } = React;
+
+    const TECNIQUES = ["Llapis", "Tinta", "Aquarel·la", "Carbonet", "Gouache", "Mixta"];
+    const LLOCS_EXEMPLE = ["Terrassa - Vapor", "Sant Llorenç", "La Mola", "Parc de Vallparadís", "Can Jofresa"];
+
+    const EXEMPLES = [
+      {
+        id: "ex-1",
+        exemple: true,
+        titol: "Façana del Vapor Gran",
+        data: "2024-11-12",
+        lloc: "Terrassa - Vapor Gran",
+        tecnica: "Tinta",
+        observacions: "Matí de boira. Llum molt difusa entrant per les finestres altes. He provat de capturar el ritme de les bigues, sense detallar massa el maó. El soroll de fora gairebé no arribava.",
+        etiquetes: ["arquitectura", "industrial"],
+        teReferencia: true,
+        tipusVisual: "arquitectura",
+      },
+     
+    ];
+
+    // IndexedDB Helper
+    const DB_NAME = "QuadernCampDB";
+    const STORE_NAME = "dibuixos";
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME, { keyPath: "id" });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function dbGetAll() {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readonly");
+        const req = tx.objectStore(STORE_NAME).getAll();
+        req.onsuccess = () => {
+          const list = req.result || [];
+          list.sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
+          resolve(list);
+        };
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function dbPut(record) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).put(record);
+        tx.oncomplete = () => resolve(record);
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function dbDelete(id) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    function compressImage(file, maxDim = 1400, quality = 0.84) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+              if (width > height) {
+                height = Math.round((height * maxDim) / width);
+                width = maxDim;
+              } else {
+                width = Math.round((width * maxDim) / height);
+                height = maxDim;
+              }
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL("image/jpeg", quality));
+          };
+          img.onerror = reject;
+          img.src = ev.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function formatData(iso) {
+      try {
+        const d = new Date(iso);
+        return new Intl.DateTimeFormat("ca-ES", { day: "2-digit", month: "short", year: "numeric" }).format(d);
+      } catch {
+        return iso;
+      }
+    }
+
+    function DibuixVisual({ tipus, tecnica, ambReferencia, imatgeDibuix }) {
+      return (
+        <div className="relative w-full overflow-hidden bg-[var(--paper-2)] border border-[var(--line)]">
+          <div className="aspect-[4/3] w-full relative flex items-center justify-center">
+            {imatgeDibuix ? (
+              <img src={imatgeDibuix} alt="" className="w-full h-full object-cover" />
+            ) : (
+              <>
+                <div className="absolute inset-0 opacity-[0.04]" style={{ backgroundImage: `radial-gradient(var(--ink) 0.8px, transparent 0.8px)`, backgroundSize: '14px 14px' }} />
+                {tipus === "arquitectura" && (
+                  <svg viewBox="0 0 200 150" className="w-[85%] h-[85%]">
+                    <g stroke="var(--ink)" strokeWidth="1.1" fill="none" strokeLinecap="round">
+                      <path d="M20 120 L20 30 L100 10 L180 30 L180 120" />
+                      <path d="M20 50 L100 30 L180 50 M20 75 L100 55 L180 75 M20 100 L100 80 L180 100" opacity="0.5" />
+                      <rect x="40" y="55" width="18" height="28" rx="1" />
+                      <rect x="72" y="55" width="18" height="28" rx="1" />
+                      <rect x="110" y="55" width="18" height="28" rx="1" />
+                      <path d="M70 120 L70 105 Q100 98 130 105 L130 120" />
+                    </g>
+                    <g opacity="0.35"><path d="M10 130 Q100 125 190 130" stroke="var(--ink)" strokeWidth="0.5" fill="none"/></g>
+                  </svg>
+                )}
+                {tipus === "botanic" && (
+                  <svg viewBox="0 0 200 150" className="w-[78%] h-[78%]">
+                    <g stroke="var(--ink)" fill="none" strokeLinecap="round">
+                      <path d="M100 130 C95 90 105 60 100 15" strokeWidth="1.2"/>
+                      <path d="M100 110 Q70 100 55 85 Q65 85 100 95" strokeWidth="0.9" fill="rgba(20,20,19,0.04)"/>
+                      <path d="M100 95 Q130 88 148 70 Q136 68 100 80" strokeWidth="0.9" fill="rgba(20,20,19,0.04)"/>
+                      <path d="M100 75 Q65 65 45 45 Q58 42 100 60" strokeWidth="0.9" fill="rgba(20,20,19,0.06)"/>
+                      <path d="M100 60 Q135 50 155 25 Q140 22 100 45" strokeWidth="0.9" fill="rgba(20,20,19,0.06)"/>
+                      <circle cx="78" cy="88" r="3.5" strokeWidth="0.6" />
+                      <circle cx="122" cy="72" r="4.5" strokeWidth="0.6" />
+                      <circle cx="92" cy="58" r="3" strokeWidth="0.6" />
+                    </g>
+                  </svg>
+                )}
+                {tipus === "paisatge" && (
+                  <svg viewBox="0 0 200 150" className="w-[90%] h-[90%]">
+                    <g stroke="var(--ink)" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M0 100 Q50 85 100 92 Q150 99 200 88 L200 130 L0 130 Z" fill="rgba(20,20,19,0.03)" strokeWidth="0.8"/>
+                      <path d="M10 95 Q60 35 110 52 Q150 62 190 38" strokeWidth="1.1"/>
+                      <path d="M0 105 Q30 102 60 105" opacity="0.4" strokeWidth="0.6"/>
+                      <g opacity="0.7">
+                        <path d="M70 92 L68 82 L72 82 Z" strokeWidth="0.6"/>
+                        <path d="M85 90 L83 78 L87 78 Z" strokeWidth="0.6"/>
+                        <path d="M125 93 L123 85 L127 85 Z" strokeWidth="0.6"/>
+                      </g>
+                      <circle cx="160" cy="28" r="10" strokeDasharray="2 3" opacity="0.5" strokeWidth="0.7"/>
+                    </g>
+                  </svg>
+                )}
+                {tipus === "objecte" && (
+                  <svg viewBox="0 0 200 150" className="w-[75%] h-[75%]">
+                    <g stroke="var(--ink)" fill="none" strokeLinecap="round" strokeWidth="1">
+                      <path d="M60 35 L140 35 L150 45 L50 45 Z" />
+                      <path d="M55 45 L55 110 L65 120 L65 45 M135 45 L135 120 L145 110 L145 45" />
+                      <path d="M65 60 L135 60 M65 75 L135 75 M65 90 L135 90" opacity="0.3" strokeWidth="0.6"/>
+                      <path d="M30 120 Q100 125 170 120" strokeWidth="0.5" opacity="0.5"/>
+                    </g>
+                  </svg>
+                )}
+                {tipus === "aigua" && (
+                  <svg viewBox="0 0 200 150" className="w-[88%] h-[88%]">
+                    <g stroke="var(--ink)" fill="none" strokeLinecap="round">
+                      <path d="M0 75 Q25 65 50 75 T100 75 T150 75 T200 75" strokeWidth="0.9"/>
+                      <path d="M0 85 Q25 75 50 85 T100 85 T150 85 T200 85" strokeWidth="0.7" opacity="0.6"/>
+                      <path d="M0 95 Q25 88 50 95 T100 95 T150 95 T200 95" strokeWidth="0.6" opacity="0.4"/>
+                      <path d="M40 40 Q60 20 80 40 Q90 50 100 40" strokeWidth="0.8" opacity="0.7"/>
+                      <path d="M120 30 Q135 15 150 30" strokeWidth="0.7" opacity="0.5"/>
+                    </g>
+                  </svg>
+                )}
+                {tipus === "detall" && (
+                  <svg viewBox="0 0 200 150" className="w-[80%] h-[80%]">
+                    <g stroke="var(--ink)" fill="none" strokeLinecap="round">
+                      <rect x="30" y="20" width="140" height="110" rx="2" strokeWidth="1"/>
+                      <path d="M30 45 Q100 15 170 45 M30 105 Q100 135 170 105" strokeWidth="0.8" opacity="0.7"/>
+                      <path d="M50 30 Q60 70 50 120 M90 25 Q100 75 90 125 M130 25 Q140 75 130 125 M170 30 Q160 70 170 120" opacity="0.25" strokeWidth="0.5"/>
+                      <path d="M70 65 Q100 55 130 65 Q120 85 100 90 Q80 85 70 65" fill="rgba(20,20,19,0.04)" strokeWidth="0.8"/>
+                    </g>
+                  </svg>
+                )}
+                {!["arquitectura","botanic","paisatge","objecte","aigua","detall"].includes(tipus) && (
+                  <svg viewBox="0 0 200 150" className="w-[70%] h-[70%]">
+                    <g stroke="var(--ink)" fill="none"><circle cx="100" cy="75" r="35" strokeWidth="0.8" strokeDasharray="3 4" opacity="0.5"/><path d="M85 75 L115 75 M100 60 L100 90" strokeWidth="0.8"/></g>
+                  </svg>
+                )}
+              </>
+            )}
+          </div>
+          <div className="absolute left-0 right-0 bottom-0 h-[28px] flex items-center justify-between px-3 border-t border-[var(--line)] bg-[var(--paper)]/85 backdrop-blur-[2px]">
+            <span className="font-mono text-[10px] tracking-[0.14em] uppercase text-[var(--ink-soft)]">{tecnica}</span>
+            {ambReferencia && <span className="w-[6px] h-[6px] rounded-full bg-[var(--terracota)]" />}
+          </div>
+        </div>
+      );
+    }
+
+    function ReferenciaVisual({ tipus, imatgeReferencia }) {
+      return (
+        <div className="relative w-full h-full overflow-hidden bg-[#E9E2C7]">
+          <div className="aspect-[4/3] w-full h-full relative flex items-center justify-center bg-gradient-to-br from-[#EEE7CC] to-[#DAD0A8]">
+            {imatgeReferencia ? (
+              <img src={imatgeReferencia} alt="" className="w-full h-full object-cover" />
+            ) : (
+              <>
+                <div className="absolute inset-0 opacity-[0.12]" style={{ backgroundImage: `linear-gradient(var(--ink) 0.5px, transparent 0.5px)`, backgroundSize: '100% 14px' }} />
+                <span className="relative font-mono text-[10px] tracking-[0.2em] uppercase text-[var(--ink-soft)] border border-[var(--line-strong)] bg-[var(--paper)] px-2 py-1">{tipus}</span>
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <div className="w-[68%] h-[56%] border border-dashed border-[var(--ink-soft)]/40 rounded-[2px]" />
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    function App() {
+      const [records, setRecords] = useState([]);
+            const [esborratsEx, setEsborratsEx] = useState(() => {
+        try {
+          return JSON.parse(localStorage.getItem("quadern_ex_esborrats") || "[]");
+        } catch {
+          return [];
+        }
+      });
+
+      const [loading, setLoading] = useState(true);
+      const [cerca, setCerca] = useState("");
+      const [filtreRef, setFiltreRef] = useState("tot");
+      const [filtreTecnica, setFiltreTecnica] = useState("totes");
+      const [filtreLloc, setFiltreLloc] = useState("tots");
+      const [modalNou, setModalNou] = useState(false);
+      const [detallId, setDetallId] = useState(null);
+      const [form, setForm] = useState({
+        titol: "",
+        data: new Date().toISOString().slice(0, 10),
+        lloc: "",
+        tecnica: "Llapis",
+        observacions: "",
+        etiquetes: [],
+        teReferencia: false,
+        tipusVisual: "botanic",
+        imatgeDibuix: "",
+        imatgeReferencia: "",
+      });
+      const [etiquetesInput, setEtiquetesInput] = useState("");
+      const [saving, setSaving] = useState(false);
+      const [errorMsg, setErrorMsg] = useState(null);
+      const sliderRef = useRef(null);
+      const [sliderPos, setSliderPos] = useState(50);
+
+      useEffect(() => {
+        dbGetAll()
+          .then((list) => setRecords(list))
+          .catch(console.error)
+          .finally(() => setLoading(false));
+      }, []);
+
+            const totsDibuixos = useMemo(() => {
+        const persistits = records.map((r) => ({ ...r, exemple: false }));
+        const exemplesVisibles = EXEMPLES.filter((ex) => !esborratsEx.includes(ex.id));
+        return [...persistits, ...exemplesVisibles];
+      }, [records, esborratsEx]);
+
+      const tecniquesDisponibles = useMemo(() => {
+        const set = new Set();
+        totsDibuixos.forEach((d) => {
+          const t = d.value ? d.value.tecnica : d.tecnica;
+          if (t) set.add(t);
+        });
+        TECNIQUES.forEach((t) => set.add(t));
+        return Array.from(set);
+      }, [totsDibuixos]);
+
+      const llocsDisponibles = useMemo(() => {
+        const set = new Set();
+        totsDibuixos.forEach((d) => {
+          const l = d.value ? d.value.lloc : d.lloc;
+          if (l) set.add(l);
+        });
+        return Array.from(set);
+      }, [totsDibuixos]);
+
+      const filtrats = useMemo(() => {
+        return totsDibuixos.filter((item) => {
+          const v = item.value ? item.value : item;
+          const search = cerca.toLowerCase().trim();
+          if (search) {
+            const hay = `${v.titol} ${v.observacions} ${v.lloc} ${v.etiquetes.join(" ")}`.toLowerCase();
+            if (!hay.includes(search)) return false;
+          }
+          if (filtreRef !== "tot") {
+            if (filtreRef === "amb" && !v.teReferencia) return false;
+            if (filtreRef === "sense" && v.teReferencia) return false;
+          }
+          if (filtreTecnica !== "totes" && v.tecnica !== filtreTecnica) return false;
+          if (filtreLloc !== "tots" && v.lloc !== filtreLloc) return false;
+          return true;
+        });
+      }, [totsDibuixos, cerca, filtreRef, filtreTecnica, filtreLloc]);
+
+      const detallItem = useMemo(() => {
+        if (!detallId) return null;
+        return totsDibuixos.find((d) => d.id === detallId) || null;
+      }, [detallId, totsDibuixos]);
+
+      const detallValue = detallItem ? (detallItem.value ? detallItem.value : detallItem) : null;
+
+      const handleFileDibuix = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const dataUrl = await compressImage(file);
+        setForm((prev) => ({ ...prev, imatgeDibuix: dataUrl }));
+      };
+
+      const handleFileReferencia = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const dataUrl = await compressImage(file);
+        setForm((prev) => ({ ...prev, imatgeReferencia: dataUrl, teReferencia: true }));
+      };
+
+      const handleCreate = async (e) => {
+        e.preventDefault();
+        if (!form.titol.trim()) {
+          setErrorMsg("Cal un títol.");
+          return;
+        }
+        setSaving(true);
+        setErrorMsg(null);
+        try {
+          const now = new Date().toISOString();
+          const value = {
+            ...form,
+            titol: form.titol.trim(),
+            lloc: form.lloc.trim(),
+            etiquetes: etiquetesInput.split(",").map((s) => s.trim()).filter(Boolean),
+            data: form.data || now.slice(0, 10),
+            teReferencia: form.teReferencia || Boolean(form.imatgeReferencia),
+          };
+          const record = {
+            id: "dib-" + Date.now(),
+            value,
+            created_at: now,
+            updated_at: now,
+          };
+          await dbPut(record);
+          setRecords((prev) => [record, ...prev]);
+          setModalNou(false);
+          setForm({
+            titol: "",
+            data: new Date().toISOString().slice(0, 10),
+            lloc: "",
+            tecnica: "Llapis",
+            observacions: "",
+            etiquetes: [],
+            teReferencia: false,
+            tipusVisual: "botanic",
+            imatgeDibuix: "",
+            imatgeReferencia: "",
+          });
+          setEtiquetesInput("");
+        } catch (err) {
+          setErrorMsg("Error desant");
+        } finally {
+          setSaving(false);
+        }
+      };
+
+            const handleDelete = async (id) => {
+        if (id.startsWith("ex-")) {
+          const nous = [...esborratsEx, id];
+          setEsborratsEx(nous);
+          localStorage.setItem("quadern_ex_esborrats", JSON.stringify(nous));
+          setDetallId(null);
+          return;
+        }
+        try {
+          await dbDelete(id);
+          setRecords((prev) => prev.filter((r) => r.id !== id));
+          setDetallId(null);
+        } catch (e) {
+          setErrorMsg("No s'ha pogut esborrar.");
+        }
+      };
+
+      useEffect(() => {
+        const el = sliderRef.current;
+        if (!el || !detallValue?.teReferencia) return;
+        let dragging = false;
+        const onMove = (clientX) => {
+          const rect = el.getBoundingClientRect();
+          const x = clientX - rect.left;
+          const p = (x / rect.width) * 100;
+          setSliderPos(Math.max(5, Math.min(95, p)));
+        };
+        const handlePointerMove = (ev) => { if (dragging) onMove(ev.clientX); };
+        const handleTouchMove = (ev) => { if (dragging && ev.touches[0]) onMove(ev.touches[0].clientX); };
+        const handleUp = () => { dragging = false; };
+        const handleDown = (ev) => { dragging = true; ev.preventDefault(); };
+
+        const handleEl = el.querySelector("[data-handle]");
+        if (handleEl) {
+          handleEl.addEventListener("pointerdown", handleDown);
+          handleEl.addEventListener("touchstart", handleDown, { passive: false });
+        }
+        el.addEventListener("pointerdown", (e) => { dragging = true; onMove(e.clientX); });
+        window.addEventListener("pointermove", handlePointerMove);
+        window.addEventListener("pointerup", handleUp);
+        window.addEventListener("touchmove", handleTouchMove, { passive: false });
+        window.addEventListener("touchend", handleUp);
+        return () => {
+          window.removeEventListener("pointermove", handlePointerMove);
+          window.removeEventListener("pointerup", handleUp);
+          window.removeEventListener("touchmove", handleTouchMove);
+          window.removeEventListener("touchend", handleUp);
+          if (handleEl) {
+            handleEl.removeEventListener("pointerdown", handleDown);
+            handleEl.removeEventListener("touchstart", handleDown);
+          }
+        };
+      }, [detallValue?.teReferencia, detallId]);
+
+            return (
+        <div
+          className="min-h-screen w-full overflow-x-clip bg-[var(--paper)] text-[var(--ink)] selection:bg-[var(--terracota-soft)]"
+          style={{ paddingTop: 'var(--safe-area-inset-top)' }}
+        >
+          <div className="pointer-events-none fixed inset-0 z-0 opacity-[0.025]" style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://w3.org id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E")` }} />
+
+          <header
+            className="sticky z-20 w-full border-b border-[var(--line)] bg-[var(--paper)]/90 backdrop-blur-[8px]"
+            style={{ top: 'var(--safe-area-inset-top)' }}
+          >
+            <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-10 h-[64px] sm:h-[72px] flex items-center justify-between">
+              <div className="flex items-center gap-5">
+                <div className="flex flex-col gap-[2px]">
+                  <span className="font-['Instrument_Serif'] text-[24px] leading-[0.9] sm:text-[30px] tracking-[-0.02em]">QUADERN</span>
+                  <span className="font-mono text-[9px] leading-[1] tracking-[0.22em] text-[var(--ink-soft)]">DE CAMP — TERRASSA</span>
+                </div>
+                <div className="hidden sm:flex items-center gap-3 pl-5 ml-1 border-l border-[var(--line)]">
+                  <div className="w-[36px] h-[36px] rounded-full border border-[var(--line)] flex items-center justify-center font-mono text-[11px]">{totsDibuixos.length}</div>
+                  <div className="font-mono text-[10px] leading-[1.2] tracking-wide text-[var(--ink-soft)]">OBRES<br/>ARXIVADES</div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="hidden md:flex items-center gap-2 font-mono text-[10px] tracking-[0.18em] text-[var(--ink-soft)] border border-[var(--line)] rounded-full px-3 py-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--terracota)]" />
+                  PAPER 120G · GRILL
+                </div>
+                <button
+                  onClick={() => setModalNou(true)}
+                  className="hidden sm:inline-flex items-center gap-2 bg-[var(--ink)] text-[var(--paper)] px-4 h-9 rounded-full text-[13px] font-medium tracking-wide hover:bg-black transition"
+                >
+                  <span className="text-[16px] leading-none">+</span> Nou dibuix
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <div className="relative z-10 mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-10 pt-6 sm:pt-8 pb-4">
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+              <div>
+                <h1 className="font-['Instrument_Serif'] text-[42px] sm:text-[56px] leading-[0.9] tracking-[-0.03em]">Quadern de camp</h1>
+                <p className="mt-3 max-w-[46ch] text-[14px] sm:text-[15px] leading-[1.5] text-[var(--ink-soft)]">
+                   
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-3 w-full lg:w-auto lg:min-w-[420px]">
+                <div className="relative">
+                  <input
+                    value={cerca}
+                    onChange={(e) => setCerca(e.target.value)}
+                    placeholder="Cerca per títol, observació, etiqueta..."
+                    className="w-full h-11 pl-11 pr-4 rounded-full border border-[var(--line)] bg-[var(--surface)] text-[14px] placeholder:text-[var(--ink-soft)]/70 focus:outline-none focus:border-[var(--line-strong)] focus:ring-1 focus:ring-[var(--line-strong)]"
+                  />
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--ink-soft)]">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="11" cy="11" r="6"/><path d="M20 20L16.5 16.5"/></svg>
+                  </span>
+                  {cerca && (
+                    <button onClick={() => setCerca("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-mono tracking-wide border border-[var(--line)] rounded-full px-2 py-1 bg-[var(--paper)]">Neteja</button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <div className="flex rounded-full border border-[var(--line)] p-1 bg-[var(--surface)]">
+                    {[
+                      { k: "tot", l: "Tot" },
+                      { k: "amb", l: "Amb ref." },
+                      { k: "sense", l: "Sense" },
+                    ].map((o) => (
+                      <button
+                        key={o.k}
+                        onClick={() => setFiltreRef(o.k)}
+                        className={`px-3 h-7 rounded-full text-[12px] font-medium transition ${filtreRef === o.k ? "bg-[var(--ink)] text-[var(--paper)]" : "text-[var(--ink-soft)] hover:text-[var(--ink)]"}`}
+                      >{o.l}</button>
+                    ))}
+                  </div>
+
+                  <select value={filtreTecnica} onChange={(e) => setFiltreTecnica(e.target.value)} className="h-9 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 text-[12px] font-medium focus:outline-none">
+                    <option value="totes">Tècnica: totes</option>
+                    {tecniquesDisponibles.map((t) => <option key={t} value={t}>{t}</option>)}
+                  </select>
+
+                  <select value={filtreLloc} onChange={(e) => setFiltreLloc(e.target.value)} className="h-9 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 text-[12px] font-medium focus:outline-none max-w-[200px]">
+                    <option value="tots">Lloc: tots</option>
+                    {llocsDisponibles.map((l) => <option key={l} value={l}>{l}</option>)}
+                    {LLOCS_EXEMPLE.filter((l) => !llocsDisponibles.includes(l)).map((l) => <option key={l} value={l}>{l}</option>)}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-6 flex items-center gap-3 border-t border-[var(--line)] pt-4">
+              <div className="h-px flex-1 bg-[var(--line)]" />
+              <span className="font-mono text-[10px] tracking-[0.2em] text-[var(--ink-soft)] uppercase">
+                {loading ? "Carregant..." : `${filtrats.length} entrades · ${totsDibuixos.filter((d) => (d.value ? d.value.teReferencia : d.teReferencia)).length} amb referència`}
+              </span>
+              <div className="h-px flex-1 bg-[var(--line)]" />
+            </div>
+          </div>
+
+          <main className="relative z-10 mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-10 pb-[120px]">
+            {filtrats.length === 0 ? (
+              <div className="mt-16 border border-dashed border-[var(--line-strong)] rounded-[16px] bg-[var(--paper-2)]/60 py-16 px-6 text-center">
+                <div className="mx-auto max-w-[36ch]">
+                  <div className="font-['Instrument_Serif'] text-[28px] leading-none">Cap apunt coincideix</div>
+                  <p className="mt-3 text-[14px] leading-[1.5] text-[var(--ink-soft)]">Prova d'esborrar filtres o cercar una altra paraula.</p>
+                  <button onClick={() => { setCerca(""); setFiltreRef("tot"); setFiltreTecnica("totes"); setFiltreLloc("tots"); }} className="mt-6 h-9 px-4 rounded-full border border-[var(--line)] bg-[var(--surface)] text-[13px]">Netejar filtres</button>
+                </div>
+              </div>
+            ) : (
+              <div className="masonry mt-6">
+                {filtrats.map((item) => {
+                  const v = item.value ? item.value : item;
+                  const isExemple = item.exemple === true;
+                  return (
+                    <article
+                      key={item.id}
+                      onClick={() => { setDetallId(item.id); setSliderPos(50); }}
+                      className="masonry-item group cursor-pointer bg-[var(--surface)] border border-[var(--line)] rounded-[12px] overflow-hidden shadow-[0_1px_0_rgba(0,0,0,0.02)] hover:shadow-[var(--shadow)] hover:border-[var(--line-strong)] transition-all duration-300"
+                    >
+                      <DibuixVisual tipus={v.tipusVisual} tecnica={v.tecnica} ambReferencia={v.teReferencia} imatgeDibuix={v.imatgeDibuix} />
+                      <div className="p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <h3 className="font-['Instrument_Serif'] text-[20px] leading-[1.1] tracking-[-0.01em] group-hover:text-[var(--terracota)] transition-colors [overflow-wrap:anywhere]">{v.titol}</h3>
+                          {v.teReferencia && (
+                            <span className="shrink-0 inline-flex items-center gap-1 border border-[var(--terracota-soft)] bg-[var(--terracota-soft)]/60 text-[var(--terracota)] rounded-full px-2 h-5 text-[10px] font-mono tracking-wide">
+                              <span className="w-1 h-1 rounded-full bg-[var(--terracota)]" /> REF
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          <span className="inline-flex h-5 items-center rounded-full bg-[var(--paper-2)] border border-[var(--line)] px-2 text-[11px] font-mono tracking-wide text-[var(--ink-soft)]">{formatData(v.data)}</span>
+                          {v.lloc && <span className="inline-flex h-5 items-center rounded-full bg-[var(--paper-2)] border border-[var(--line)] px-2 text-[11px] font-mono tracking-wide text-[var(--ink-soft)] max-w-[18ch] truncate">{v.lloc}</span>}
+                        </div>
+                        <p className="mt-3 text-[13px] leading-[1.5] text-[var(--ink-soft)] line-clamp-3 [overflow-wrap:anywhere]">{v.observacions}</p>
+                        {v.etiquetes.length > 0 && (
+                          <div className="mt-3 flex flex-wrap gap-1">
+                            {v.etiquetes.slice(0, 3).map((et) => (
+                              <span key={et} className="text-[11px] font-mono text-[var(--ink-soft)] before:content-['#']">{et}</span>
+                            ))}
+                          </div>
+                        )}
+                        {isExemple && <span className="mt-3 inline-block font-mono text-[9px] tracking-[0.2em] text-[var(--ink-soft)]/60 uppercase">Exemple</span>}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </main>
+
+          <button
+            onClick={() => setModalNou(true)}
+            className="fixed bottom-6 right-5 sm:bottom-8 sm:right-8 z-30 w-[56px] h-[56px] rounded-full bg-[var(--ink)] text-white flex items-center justify-center shadow-[0_12px_32px_rgba(0,0,0,0.18)] hover:scale-[1.02] active:scale-[0.98] transition-transform"
+            aria-label="Nou dibuix"
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+
+          {modalNou && (
+            <div className="fixed inset-0 z-40 overflow-y-auto bg-[var(--paper)]/95 backdrop-blur-[6px] pt-[max(1rem,var(--safe-area-inset-top))] pb-10 px-4">
+              <div className="min-h-full flex items-start sm:items-center justify-center">
+                <div className="w-full max-w-[780px] bg-[var(--surface)] border border-[var(--line)] rounded-[20px] shadow-[var(--shadow)] overflow-hidden">
+                  <div className="flex items-center justify-between px-6 sm:px-8 h-[64px] border-b border-[var(--line)]">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-full border border-[var(--line)] flex items-center justify-center font-mono text-[12px]">01</div>
+                      <h2 className="font-['Instrument_Serif'] text-[22px] tracking-[-0.01em]">Nou apunt de camp</h2>
+                    </div>
+                    <button onClick={() => setModalNou(false)} className="w-9 h-9 rounded-full border border-[var(--line)] flex items-center justify-center hover:bg-[var(--paper-2)] transition">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                    </button>
+                  </div>
+
+                  <form onSubmit={handleCreate} className="px-6 sm:px-8 py-6 sm:py-7">
+                    <div className="mb-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="font-mono text-[10px] tracking-[0.2em] uppercase text-[var(--ink-soft)]">Foto del dibuix</label>
+                        <label className="mt-2 flex flex-col items-center justify-center h-32 rounded-[12px] border border-dashed border-[var(--line-strong)] bg-[var(--paper)] hover:bg-[var(--paper-2)] transition cursor-pointer overflow-hidden relative">
+                          {form.imatgeDibuix ? (
+                            <img src={form.imatgeDibuix} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            <span className="font-mono text-[11px] text-[var(--ink-soft)]">+ Selecciona foto</span>
+                          )}
+                          <input type="file" accept="image/*" onChange={handleFileDibuix} className="hidden" />
+                        </label>
+                      </div>
+
+                      <div>
+                        <label className="font-mono text-[10px] tracking-[0.2em] uppercase text-[var(--ink-soft)]">Foto de referència</label>
+                        <label className="mt-2 flex flex-col items-center justify-center h-32 rounded-[12px] border border-dashed border-[var(--line-strong)] bg-[var(--paper)] hover:bg-[var(--paper-2)] transition cursor-pointer overflow-hidden relative">
+                          {form.imatgeReferencia ? (
+                            <img src={form.imatgeReferencia} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            <span className="font-mono text-[11px] text-[var(--ink-soft)]">+ Selecciona referència</span>
+                          )}
+                          <input type="file" accept="image/*" onChange={handleFileReferencia} className="hidden" />
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-5">
+                      <div className="sm:col-span-8">
+                        <label className="font-mono text-[10px] tracking-[0.2em] uppercase text-[var(--ink-soft)]">Títol *</label>
+                        <input
+                          required
+                          value={form.titol}
+                          onChange={(e) => setForm({ ...form, titol: e.target.value })}
+                          placeholder="Ex: Façana del Vapor"
+                          className="mt-2 w-full h-11 px-4 rounded-[10px] border border-[var(--line)] bg-[var(--paper)] text-[15px] focus:outline-none focus:border-[var(--ink)]"
+                        />
+                      </div>
+                      <div className="sm:col-span-4">
+                        <label className="font-mono text-[10px] tracking-[0.2em] uppercase text-[var(--ink-soft)]">Data</label>
+                        <input
+                          type="date"
+                          value={form.data}
+                          onChange={(e) => setForm({ ...form, data: e.target.value })}
+                          className="mt-2 w-full h-11 px-4 rounded-[10px] border border-[var(--line)] bg-[var(--paper)] text-[14px] focus:outline-none focus:border-[var(--ink)]"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-6">
+                        <label className="font-mono text-[10px] tracking-[0.2em] uppercase text-[var(--ink-soft)]">Lloc</label>
+                        <input
+                          value={form.lloc}
+                          onChange={(e) => setForm({ ...form, lloc: e.target.value })}
+                          list="llocs-list"
+                          placeholder="Ex: Terrassa - Vapor Gran"
+                          className="mt-2 w-full h-11 px-4 rounded-[10px] border border-[var(--line)] bg-[var(--paper)] text-[14px] focus:outline-none focus:border-[var(--ink)]"
+                        />
+                        <datalist id="llocs-list">
+                          {LLOCS_EXEMPLE.map((l) => <option key={l} value={l} />)}
+                          {llocsDisponibles.map((l) => <option key={l} value={l} />)}
+                        </datalist>
+                      </div>
+
+                      <div className="sm:col-span-3">
+                        <label className="font-mono text-[10px] tracking-[0.2em] uppercase text-[var(--ink-soft)]">Tècnica</label>
+                        <select value={form.tecnica} onChange={(e) => setForm({ ...form, tecnica: e.target.value })} className="mt-2 w-full h-11 px-3 rounded-[10px] border border-[var(--line)] bg-[var(--paper)] text-[14px] focus:outline-none">
+                          {TECNIQUES.map((t) => <option key={t} value={t}>{t}</option>)}
+                        </select>
+                      </div>
+
+                      <div className="sm:col-span-3">
+                        <label className="font-mono text-[10px] tracking-[0.2em] uppercase text-[var(--ink-soft)]">Tipus visual</label>
+                        <select value={form.tipusVisual} onChange={(e) => setForm({ ...form, tipusVisual: e.target.value })} className="mt-2 w-full h-11 px-3 rounded-[10px] border border-[var(--line)] bg-[var(--paper)] text-[14px] focus:outline-none">
+                          <option value="arquitectura">Arquitectura</option>
+                          <option value="botanic">Botànic</option>
+                          <option value="paisatge">Paisatge</option>
+                          <option value="objecte">Objecte</option>
+                          <option value="aigua">Aigua</option>
+                          <option value="detall">Detall</option>
+                        </select>
+                      </div>
+
+                      <div className="sm:col-span-12">
+                        <label className="font-mono text-[10px] tracking-[0.2em] uppercase text-[var(--ink-soft)]">Observacions</label>
+                        <textarea
+                          value={form.observacions}
+                          onChange={(e) => setForm({ ...form, observacions: e.target.value })}
+                          placeholder="Llum, temps, què t'ha cridat l'atenció, errors, decisions..."
+                          rows={4}
+                          className="mt-2 w-full px-4 py-3 rounded-[12px] border border-[var(--line)] bg-[var(--paper)] text-[14px] leading-[1.6] focus:outline-none focus:border-[var(--ink)] resize-none"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-7">
+                        <label className="font-mono text-[10px] tracking-[0.2em] uppercase text-[var(--ink-soft)]">Etiquetes (separades per coma)</label>
+                        <input
+                          value={etiquetesInput}
+                          onChange={(e) => setEtiquetesInput(e.target.value)}
+                          placeholder="arquitectura, matí, boira"
+                          className="mt-2 w-full h-11 px-4 rounded-[10px] border border-[var(--line)] bg-[var(--paper)] text-[14px] focus:outline-none focus:border-[var(--ink)]"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-5 flex items-end">
+                        <label className="flex items-center gap-3 w-full h-11 px-4 rounded-[10px] border border-[var(--line)] bg-[var(--paper)] cursor-pointer">
+                          <input type="checkbox" checked={form.teReferencia} onChange={(e) => setForm({ ...form, teReferencia: e.target.checked })} className="accent-[var(--ink)]" />
+                          <span className="text-[13px] font-medium">Té foto de referència</span>
+                          <span className="ml-auto text-[10px] font-mono tracking-wide text-[var(--ink-soft)]">REF</span>
+                        </label>
+                      </div>
+                    </div>
+
+                    {errorMsg && <div className="mt-5 text-[13px] text-[var(--terracota)] bg-[var(--terracota-soft)]/50 border border-[var(--terracota-soft)] rounded-[10px] px-4 py-2">{errorMsg}</div>}
+
+                    <div className="mt-7 flex items-center justify-between gap-3">
+                      <button type="button" onClick={() => setModalNou(false)} className="h-11 px-5 rounded-full border border-[var(--line)] bg-[var(--paper)] text-[14px]">Cancel·la</button>
+                      <button disabled={saving} type="submit" className="h-11 px-7 rounded-full bg-[var(--ink)] text-white text-[14px] font-medium disabled:opacity-60">
+                        {saving ? "Desant..." : "Desa al quadern"}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {detallId && detallValue && (
+            <div className="fixed inset-0 z-40 overflow-y-auto bg-[var(--paper)] pt-[max(0.75rem,var(--safe-area-inset-top))] pb-6 px-3 sm:px-6">
+              <div className="min-h-full flex justify-center">
+                <div className="w-full max-w-[1160px] bg-[var(--surface)] border border-[var(--line)] rounded-[20px] overflow-hidden shadow-[var(--shadow)]">
+                  <div className="flex items-center justify-between h-[56px] px-5 sm:px-7 border-b border-[var(--line)] sticky top-0 bg-[var(--surface)]/90 backdrop-blur z-10">
+                    <div className="flex items-center gap-3">
+                      <button onClick={() => setDetallId(null)} className="w-9 h-9 rounded-full border border-[var(--line)] flex items-center justify-center hover:bg-[var(--paper-2)] transition">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M15 18l-6-6 6-6"/></svg>
+                      </button>
+                      <span className="font-mono text-[10px] tracking-[0.22em] uppercase text-[var(--ink-soft)]">Fitxa · {formatData(detallValue.data)}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => handleDelete(detallId)}
+                        className="inline-flex items-center justify-center h-9 px-3.5 rounded-full border border-[var(--line)] text-[12px] font-mono leading-none hover:bg-[#FFF0EB] hover:border-[#F3C7B5] hover:text-[var(--terracota)] transition"
+                      >
+                        Esborra
+                      </button>
+                      <button
+                        onClick={() => setDetallId(null)}
+                        className="inline-flex items-center justify-center h-9 px-4 rounded-full bg-[var(--ink)] text-white text-[13px] leading-none"
+                      >
+                        Tanca
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-0">
+                    <div className="relative border-b lg:border-b-0 lg:border-r border-[var(--line)] bg-[var(--paper)]">
+                      <div className="p-5 sm:p-8">
+                        <div className="flex items-start justify-between gap-4 mb-5">
+                          <div>
+                            <h2 className="font-['Instrument_Serif'] text-[32px] sm:text-[40px] leading-[0.95] tracking-[-0.02em] [overflow-wrap:anywhere]">{detallValue.titol}</h2>
+                            <div className="mt-3 flex flex-wrap gap-2">
+                              <span className="h-6 px-2.5 rounded-full border border-[var(--line)] bg-[var(--surface)] text-[11px] font-mono flex items-center">{detallValue.tecnica}</span>
+                              <span className="h-6 px-2.5 rounded-full border border-[var(--line)] bg-[var(--surface)] text-[11px] font-mono flex items-center">{detallValue.lloc || "Sense lloc"}</span>
+                              {detallValue.teReferencia && <span className="h-6 px-2.5 rounded-full bg-[var(--terracota)] text-white text-[11px] font-mono flex items-center">Amb referència</span>}
+                            </div>
+                          </div>
+                          <div className="hidden sm:flex w-10 h-10 rounded-full border border-[var(--line)] items-center justify-center font-mono text-[11px]">{detallValue.tipusVisual.slice(0, 2).toUpperCase()}</div>
+                        </div>
+
+                        {detallValue.teReferencia ? (
+                          <div ref={sliderRef} className="relative w-full rounded-[14px] overflow-hidden border border-[var(--line)] bg-[var(--paper-2)] select-none touch-none">
+                            <div className="relative aspect-[4/3] w-full">
+                              <div className="absolute inset-0">
+                                <ReferenciaVisual tipus={detallValue.lloc || detallValue.tipusVisual} imatgeReferencia={detallValue.imatgeReferencia} />
+                              </div>
+                              <div className="absolute inset-0 overflow-hidden" style={{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }}>
+                                <DibuixVisual tipus={detallValue.tipusVisual} tecnica={detallValue.tecnica} ambReferencia imatgeDibuix={detallValue.imatgeDibuix} />
+                                <div className="absolute top-3 left-3 bg-[var(--ink)] text-white text-[10px] font-mono tracking-[0.18em] px-2 py-1 rounded-full">DIBUIX</div>
+                              </div>
+                              <div data-handle className="absolute top-0 bottom-0 w-[2px] bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.15)] cursor-ew-resize" style={{ left: `${sliderPos}%` }}>
+                                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white border border-[var(--line)] shadow flex items-center justify-center">
+                                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M8 12l-3-3 3-3M16 12l3-3-3-3M3 12h18"/></svg>
+                                </div>
+                              </div>
+                              <div className="absolute top-3 right-3 bg-white/90 backdrop-blur border border-[var(--line)] text-[10px] font-mono tracking-[0.18em] px-2 py-1 rounded-full">REFERÈNCIA</div>
+                            </div>
+                            <div className="h-9 flex items-center justify-between px-4 bg-[var(--surface)] border-t border-[var(--line)]">
+                              <span className="font-mono text-[10px] tracking-[0.2em] uppercase text-[var(--ink-soft)]">Arrossega per comparar</span>
+                              <span className="font-mono text-[10px] text-[var(--ink-soft)]">{Math.round(sliderPos)}% / {100 - Math.round(sliderPos)}%</span>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="rounded-[14px] overflow-hidden border border-[var(--line)]">
+                            <DibuixVisual tipus={detallValue.tipusVisual} tecnica={detallValue.tecnica} imatgeDibuix={detallValue.imatgeDibuix} />
+                          </div>
+                        )}
+
+                        <div className="mt-5 grid grid-cols-2 gap-3 font-mono text-[11px] text-[var(--ink-soft)]">
+                          <div className="border border-[var(--line)] rounded-[10px] px-3 py-2.5 bg-[var(--surface)]">
+                            <div className="tracking-[0.2em] uppercase text-[9px]">Data</div>
+                            <div className="mt-1 text-[13px] text-[var(--ink)] font-sans font-medium">{formatData(detallValue.data)}</div>
+                          </div>
+                          <div className="border border-[var(--line)] rounded-[10px] px-3 py-2.5 bg-[var(--surface)]">
+                            <div className="tracking-[0.2em] uppercase text-[9px]">Lloc</div>
+                            <div className="mt-1 text-[13px] text-[var(--ink)] font-sans font-medium [overflow-wrap:anywhere]">{detallValue.lloc || "—"}</div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="bg-[var(--surface)] p-5 sm:p-8 flex flex-col">
+                      <div className="flex items-center gap-2 mb-6">
+                        <div className="h-px flex-1 bg-[var(--line)]" />
+                        <span className="font-mono text-[10px] tracking-[0.22em] uppercase text-[var(--ink-soft)]">Observacions de camp</span>
+                        <div className="h-px flex-1 bg-[var(--line)]" />
+                      </div>
+
+                      <div className="prose max-w-none">
+                        <p className="text-[15px] leading-[1.7] whitespace-pre-wrap [overflow-wrap:anywhere]">{detallValue.observacions || "Sense observacions."}</p>
+                      </div>
+
+                      {detallValue.etiquetes.length > 0 && (
+                        <div className="mt-8">
+                          <div className="font-mono text-[10px] tracking-[0.2em] uppercase text-[var(--ink-soft)] mb-3">Etiquetes</div>
+                          <div className="flex flex-wrap gap-2">
+                            {detallValue.etiquetes.map((et) => (
+                              <span key={et} className="h-7 px-3 rounded-full border border-[var(--line)] bg-[var(--paper-2)] text-[12px] flex items-center gap-1"><span className="text-[var(--ink-soft)]">#</span>{et}</span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="mt-8 rounded-[12px] border border-[var(--line)] bg-[var(--paper-2)]/60 p-4">
+                        <div className="font-mono text-[10px] tracking-[0.2em] uppercase text-[var(--ink-soft)]">Material i tècnica</div>
+                        <div className="mt-2 flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-full bg-[var(--surface)] border border-[var(--line)] flex items-center justify-center font-mono text-[12px]">{detallValue.tecnica.slice(0, 2)}</div>
+                          <div>
+                            <div className="text-[14px] font-medium leading-none">{detallValue.tecnica}</div>
+                            <div className="mt-1 text-[11px] font-mono text-[var(--ink-soft)]">Paper 120g · {detallValue.tipusVisual}</div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-auto pt-8 flex items-center justify-between">
+                        <span className="font-mono text-[10px] tracking-[0.2em] uppercase text-[var(--ink-soft)]">Quadern · {detallItem?.id.startsWith("ex-") ? "Exemple" : "Arxiu propi"}</span>
+                        <span className="w-8 h-px bg-[var(--line)]" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="relative z-10 border-t border-[var(--line)] mt-6">
+            <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-10 h-14 flex items-center justify-between font-mono text-[10px] tracking-[0.18em] uppercase text-[var(--ink-soft)]">
+              <span> </span>
+              <span className="hidden sm:inline">© Quadern de Camp</span>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<App />);
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>

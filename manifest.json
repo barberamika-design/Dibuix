@@ -1,0 +1,19 @@
+{
+  "name": "Quadern de Camp — Terrassa",
+  "short_name": "Quadern",
+  "description": "Recull d'apunts del natural, dibuixos, tècniques i observacions de camp.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FDF9EF",
+  "theme_color": "#FDF9EF",
+  "orientation": "portrait-primary",
+  "icons": [
+  {
+    "src": "./icon.png",
+    "sizes": "512x512",
+    "type": "image/png",
+    "purpose": "any maskable"
+  }
+]
+}
